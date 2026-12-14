@@ -16,25 +16,34 @@ public class DataInitializer {
     CommandLineRunner seedSampleData(UserRepository userRepository, ProductRepository productRepository) {
         return args -> {
             if (userRepository.count() == 0) {
-                UserEntity user = new UserEntity();
-                user.setFirstName("John");
-                user.setLastName("Doe");
-                userRepository.save(user);
+                userRepository.save(user("U-1", "Alice", "User"));
+                userRepository.save(user("U-2", "Bob", "User"));
             }
 
             if (productRepository.count() == 0) {
-                Product laptop = new Product();
-                laptop.setName("Laptop");
-                laptop.setStock(5);
-                laptop.setPrice(new BigDecimal("999.00"));
-                productRepository.save(laptop);
-
-                Product mouse = new Product();
-                mouse.setName("Mouse");
-                mouse.setStock(0);
-                mouse.setPrice(new BigDecimal("25.00"));
-                productRepository.save(mouse);
+                productRepository.save(product("P-100", "Keyboard", 10, "50.00"));
+                productRepository.save(product("P-200", "Mouse", 0, "20.00"));
+                productRepository.save(product("P-300", "Headset", 1, "80.00"));
+                productRepository.save(product("P-400", "Monitor", 5, "200.00"));
+                productRepository.save(product("P-500", "Webcam", 5, "60.00"));
             }
         };
+    }
+
+    private static UserEntity user(String code, String firstName, String lastName) {
+        UserEntity user = new UserEntity();
+        user.setCode(code);
+        user.setFirstName(firstName);
+        user.setLastName(lastName);
+        return user;
+    }
+
+    private static Product product(String code, String name, int stock, String price) {
+        Product product = new Product();
+        product.setCode(code);
+        product.setName(name);
+        product.setStock(stock);
+        product.setPrice(new BigDecimal(price));
+        return product;
     }
 }

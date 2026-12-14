@@ -2,7 +2,7 @@ spring:
   application:
     name: demo_rabbit
   datasource:
-    url: jdbc:h2:mem:demo_rabbit;DB_CLOSE_DELAY=-1
+    url: jdbc:h2:file:./data/demo_rabbit;WRITE_DELAY=0
     driver-class-name: org.h2.Driver
     username: sa
     password:

@@ -7,10 +7,14 @@ import com.rabbit.demo_rabbit.entity.UserEntity;
 import com.rabbit.demo_rabbit.repository.PointRepository;
 import com.rabbit.demo_rabbit.repository.PointTransactionRepository;
 import com.rabbit.demo_rabbit.repository.UserRepository;
+import com.rabbit.demo_rabbit.service.EventDeduplicationService;
+import com.rabbit.demo_rabbit.service.EventMessageParser;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,19 +26,38 @@ public class PointConsumer {
     private final PointRepository pointRepository;
     private final PointTransactionRepository pointTransactionRepository;
     private final UserRepository userRepository;
+    private final EventMessageParser messageParser;
+    private final EventDeduplicationService deduplicationService;
 
     public PointConsumer(
             PointRepository pointRepository,
             PointTransactionRepository pointTransactionRepository,
-            UserRepository userRepository) {
+            UserRepository userRepository,
+            EventMessageParser messageParser,
+            EventDeduplicationService deduplicationService) {
         this.pointRepository = pointRepository;
         this.pointTransactionRepository = pointTransactionRepository;
         this.userRepository = userRepository;
+        this.messageParser = messageParser;
+        this.deduplicationService = deduplicationService;
     }
 
     @Transactional
     @RabbitListener(queues = {"${rabbitmq.queue.point}"})
+    public void onMessage(Message message) {
+        Object parsed = messageParser.parse(message);
+        if (!(parsed instanceof OrderConfirmedEvent event)) {
+            throw new MessageConversionException("Expected OrderConfirmedEvent, got " + parsed.getClass().getSimpleName());
+        }
+        handleOrderConfirmed(event);
+    }
+
+    @Transactional
     public void handleOrderConfirmed(OrderConfirmedEvent event) {
+        if (!deduplicationService.tryClaim("PointConsumer", event.getEventId())) {
+            LOGGER.info("Skipping duplicate OrderConfirmedEvent eventId={}", event.getEventId());
+            return;
+        }
         LOGGER.info("PointConsumer received OrderConfirmedEvent -> {}", event);
 
         if (pointTransactionRepository.existsByOrderId(event.getOrderId())) {

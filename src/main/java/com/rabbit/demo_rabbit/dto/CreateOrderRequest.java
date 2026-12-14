@@ -11,4 +11,13 @@ public class CreateOrderRequest {
     private Long userId;
     private Long productId;
     private Integer quantity;
+    private String userCode;
+    private String productCode;
+    private String orderCode;
+
+    public CreateOrderRequest(Long userId, Long productId, Integer quantity) {
+        this.userId = userId;
+        this.productId = productId;
+        this.quantity = quantity;
+    }
 }

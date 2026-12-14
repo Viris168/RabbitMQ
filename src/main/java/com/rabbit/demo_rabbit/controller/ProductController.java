@@ -25,6 +25,7 @@ public class ProductController {
     @PostMapping
     public ResponseEntity<Product> createProduct(@RequestBody CreateProductRequest request) {
         Product product = new Product();
+        product.setCode(request.getCode());
         product.setName(request.getName());
         product.setStock(request.getStock());
         product.setPrice(request.getPrice());

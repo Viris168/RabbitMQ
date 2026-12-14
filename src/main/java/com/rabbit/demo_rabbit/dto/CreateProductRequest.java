@@ -9,7 +9,14 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class CreateProductRequest {
+    private String code;
     private String name;
     private Integer stock;
     private BigDecimal price;
+
+    public CreateProductRequest(String name, Integer stock, BigDecimal price) {
+        this.name = name;
+        this.stock = stock;
+        this.price = price;
+    }
 }

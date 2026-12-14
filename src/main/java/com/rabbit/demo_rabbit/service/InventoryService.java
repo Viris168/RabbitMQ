@@ -151,7 +151,7 @@ public class InventoryService {
                             res.getId(),
                             res.getProductId(),
                             res.getQuantity(),
-                            "Reservation expired after 15 minutes");
+                            "Reservation expired after " + reservationExpiryMinutes + " minute(s)");
                 })
                 .toList();
     }

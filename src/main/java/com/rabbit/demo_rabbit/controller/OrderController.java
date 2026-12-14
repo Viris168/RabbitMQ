@@ -1,13 +1,16 @@
 package com.rabbit.demo_rabbit.controller;
 
 import com.rabbit.demo_rabbit.dto.CreateOrderRequest;
+import com.rabbit.demo_rabbit.dto.PayOrderRequest;
 import com.rabbit.demo_rabbit.entity.OrderEntity;
 import com.rabbit.demo_rabbit.entity.OutboxEvent;
 import com.rabbit.demo_rabbit.entity.PaymentRecord;
+import com.rabbit.demo_rabbit.entity.ProcessedEvent;
 import com.rabbit.demo_rabbit.entity.StockReservation;
 import com.rabbit.demo_rabbit.repository.OrderRepository;
 import com.rabbit.demo_rabbit.repository.OutboxEventRepository;
 import com.rabbit.demo_rabbit.repository.PaymentRecordRepository;
+import com.rabbit.demo_rabbit.repository.ProcessedEventRepository;
 import com.rabbit.demo_rabbit.repository.StockReservationRepository;
 import com.rabbit.demo_rabbit.service.OrderService;
 import java.util.List;
@@ -31,18 +34,21 @@ public class OrderController {
     private final StockReservationRepository stockReservationRepository;
     private final PaymentRecordRepository paymentRecordRepository;
     private final OutboxEventRepository outboxEventRepository;
+    private final ProcessedEventRepository processedEventRepository;
 
     public OrderController(
             OrderService orderService,
             OrderRepository orderRepository,
             StockReservationRepository stockReservationRepository,
             PaymentRecordRepository paymentRecordRepository,
-            OutboxEventRepository outboxEventRepository) {
+            OutboxEventRepository outboxEventRepository,
+            ProcessedEventRepository processedEventRepository) {
         this.orderService = orderService;
         this.orderRepository = orderRepository;
         this.stockReservationRepository = stockReservationRepository;
         this.paymentRecordRepository = paymentRecordRepository;
         this.outboxEventRepository = outboxEventRepository;
+        this.processedEventRepository = processedEventRepository;
     }
 
     @PostMapping
@@ -51,11 +57,20 @@ public class OrderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
 
-    @PostMapping("/{orderId}/pay")
-    public ResponseEntity<OrderEntity> payOrder(
-            @PathVariable Long orderId,
-            @RequestParam(name = "fail", defaultValue = "false") boolean fail) {
+    public ResponseEntity<OrderEntity> payOrder(Long orderId, boolean fail) {
         OrderEntity updated = orderService.requestPayment(orderId, fail);
+        return ResponseEntity.accepted().body(updated);
+    }
+
+    @PostMapping("/{orderRef}/pay")
+    public ResponseEntity<OrderEntity> payOrder(
+            @PathVariable String orderRef,
+            @RequestParam(name = "fail", defaultValue = "false") boolean fail,
+            @RequestParam(name = "cardToken", required = false) String cardToken,
+            @RequestBody(required = false) PayOrderRequest body) {
+        boolean effectiveFail = fail || (body != null && Boolean.TRUE.equals(body.getFail()));
+        String effectiveToken = cardToken != null ? cardToken : (body != null ? body.getCardToken() : null);
+        OrderEntity updated = orderService.requestPayment(orderRef, effectiveFail, effectiveToken);
         return ResponseEntity.accepted().body(updated);
     }
 
@@ -64,9 +79,9 @@ public class OrderController {
         return orderRepository.findAll();
     }
 
-    @GetMapping("/{orderId}")
-    public OrderEntity getOrder(@PathVariable Long orderId) {
-        return orderRepository.findById(orderId)
+    @GetMapping("/{orderRef}")
+    public OrderEntity getOrder(@PathVariable String orderRef) {
+        return orderService.resolveOrder(orderRef)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
     }
 
@@ -83,5 +98,10 @@ public class OrderController {
     @GetMapping("/outbox")
     public List<OutboxEvent> getOutboxEvents() {
         return outboxEventRepository.findAll();
+    }
+
+    @GetMapping("/processed-events")
+    public List<ProcessedEvent> getProcessedEvents() {
+        return processedEventRepository.findAll();
     }
 }

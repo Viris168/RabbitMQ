@@ -43,7 +43,8 @@ public class PaymentService {
         PaymentGateway.ChargeResult charge = paymentGateway.charge(
                 idempotencyKey,
                 event.getAmount(),
-                event.isSimulateFailure());
+                event.isSimulateFailure(),
+                event.getCardToken());
 
         PaymentRecord record = new PaymentRecord();
         record.setOrderId(event.getOrderId());

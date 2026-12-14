@@ -14,6 +14,7 @@ import com.rabbit.demo_rabbit.repository.StockReservationRepository;
 import com.rabbit.demo_rabbit.repository.UserRepository;
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Optional;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -57,12 +58,13 @@ public class OrderService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantity must be positive");
         }
 
-        UserEntity user = userRepository.findById(request.getUserId())
+        UserEntity user = resolveUser(request.getUserId(), request.getUserCode())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
-        Product product = productRepository.findById(request.getProductId())
+        Product product = resolveProduct(request.getProductId(), request.getProductCode())
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Product not found"));
 
         OrderEntity order = new OrderEntity();
+        order.setOrderCode(request.getOrderCode());
         order.setUser(user);
         order.setProduct(product);
         order.setQuantity(request.getQuantity());
@@ -71,6 +73,10 @@ public class OrderService {
         order.setCreatedAt(Instant.now());
 
         OrderEntity savedOrder = orderRepository.save(order);
+        if (savedOrder.getOrderCode() == null || savedOrder.getOrderCode().isBlank()) {
+            savedOrder.setOrderCode("ord-" + savedOrder.getId());
+            savedOrder = orderRepository.save(savedOrder);
+        }
 
         outboxService.enqueue(
                 orderExchange,
@@ -86,7 +92,12 @@ public class OrderService {
 
     @Transactional
     public OrderEntity requestPayment(Long orderId, boolean simulateFailure) {
-        OrderEntity order = orderRepository.findById(orderId)
+        return requestPayment(String.valueOf(orderId), simulateFailure, null);
+    }
+
+    @Transactional
+    public OrderEntity requestPayment(String orderRef, boolean simulateFailure, String cardToken) {
+        OrderEntity order = resolveOrder(orderRef)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
 
         if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
@@ -95,7 +106,7 @@ public class OrderService {
                     "Payment only allowed while AWAITING_PAYMENT; current status: " + order.getStatus());
         }
 
-        StockReservation reservation = stockReservationRepository.findByOrderId(orderId).orElse(null);
+        StockReservation reservation = stockReservationRepository.findByOrderId(order.getId()).orElse(null);
         if (reservation != null && reservation.getExpiresAt().isBefore(Instant.now())) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock reservation has expired");
         }
@@ -110,8 +121,44 @@ public class OrderService {
                         savedOrder.getId(),
                         savedOrder.getUser().getId(),
                         savedOrder.getTotalAmount(),
-                        simulateFailure));
+                        simulateFailure,
+                        cardToken));
 
         return savedOrder;
+    }
+
+    public Optional<OrderEntity> resolveOrder(String orderRef) {
+        if (orderRef == null || orderRef.isBlank()) {
+            return Optional.empty();
+        }
+        Optional<OrderEntity> byCode = orderRepository.findByOrderCode(orderRef);
+        if (byCode.isPresent()) {
+            return byCode;
+        }
+        try {
+            return orderRepository.findById(Long.parseLong(orderRef));
+        } catch (NumberFormatException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private Optional<UserEntity> resolveUser(Long userId, String userCode) {
+        if (userId != null) {
+            return userRepository.findById(userId);
+        }
+        if (userCode != null && !userCode.isBlank()) {
+            return userRepository.findByCode(userCode);
+        }
+        return Optional.empty();
+    }
+
+    private Optional<Product> resolveProduct(Long productId, String productCode) {
+        if (productId != null) {
+            return productRepository.findById(productId);
+        }
+        if (productCode != null && !productCode.isBlank()) {
+            return productRepository.findByCode(productCode);
+        }
+        return Optional.empty();
     }
 }

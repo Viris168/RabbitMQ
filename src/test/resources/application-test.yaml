@@ -1,0 +1,16 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:demo_rabbit_test;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+app:
+  reservation:
+    expiry-minutes: 1
+    expiry-check-ms: 10000
+  outbox:
+    poll-interval-ms: 200
