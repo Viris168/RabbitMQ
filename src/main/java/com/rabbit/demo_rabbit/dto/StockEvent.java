@@ -7,12 +7,11 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class StockResultEvent {
+public class StockEvent {
+    private String eventType;
     private Long orderId;
-    private Long userId;
+    private Long reservationId;
     private Long productId;
     private Integer quantity;
-    private boolean reserved;
-    private Integer pointsToAward;
     private String reason;
 }

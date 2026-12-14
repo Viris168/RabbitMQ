@@ -1,10 +1,14 @@
 package com.rabbit.demo_rabbit.controller;
 
 import com.rabbit.demo_rabbit.dto.CreateOrderRequest;
-import com.rabbit.demo_rabbit.dto.OrderPaidEvent;
 import com.rabbit.demo_rabbit.entity.OrderEntity;
-import com.rabbit.demo_rabbit.publisher.OrderEventProducer;
+import com.rabbit.demo_rabbit.entity.OutboxEvent;
+import com.rabbit.demo_rabbit.entity.PaymentRecord;
+import com.rabbit.demo_rabbit.entity.StockReservation;
 import com.rabbit.demo_rabbit.repository.OrderRepository;
+import com.rabbit.demo_rabbit.repository.OutboxEventRepository;
+import com.rabbit.demo_rabbit.repository.PaymentRecordRepository;
+import com.rabbit.demo_rabbit.repository.StockReservationRepository;
 import com.rabbit.demo_rabbit.service.OrderService;
 import java.util.List;
 import org.springframework.http.HttpStatus;
@@ -14,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -22,16 +27,22 @@ import org.springframework.web.server.ResponseStatusException;
 public class OrderController {
 
     private final OrderService orderService;
-    private final OrderEventProducer orderEventProducer;
     private final OrderRepository orderRepository;
+    private final StockReservationRepository stockReservationRepository;
+    private final PaymentRecordRepository paymentRecordRepository;
+    private final OutboxEventRepository outboxEventRepository;
 
     public OrderController(
             OrderService orderService,
-            OrderEventProducer orderEventProducer,
-            OrderRepository orderRepository) {
+            OrderRepository orderRepository,
+            StockReservationRepository stockReservationRepository,
+            PaymentRecordRepository paymentRecordRepository,
+            OutboxEventRepository outboxEventRepository) {
         this.orderService = orderService;
-        this.orderEventProducer = orderEventProducer;
         this.orderRepository = orderRepository;
+        this.stockReservationRepository = stockReservationRepository;
+        this.paymentRecordRepository = paymentRecordRepository;
+        this.outboxEventRepository = outboxEventRepository;
     }
 
     @PostMapping
@@ -41,10 +52,11 @@ public class OrderController {
     }
 
     @PostMapping("/{orderId}/pay")
-    public ResponseEntity<String> payOrder(@PathVariable Long orderId) {
-        OrderPaidEvent event = orderService.markPaymentProcessing(orderId);
-        orderEventProducer.sendOrderPaid(event);
-        return ResponseEntity.accepted().body("Payment submitted for order " + orderId);
+    public ResponseEntity<OrderEntity> payOrder(
+            @PathVariable Long orderId,
+            @RequestParam(name = "fail", defaultValue = "false") boolean fail) {
+        OrderEntity updated = orderService.requestPayment(orderId, fail);
+        return ResponseEntity.accepted().body(updated);
     }
 
     @GetMapping
@@ -56,5 +68,20 @@ public class OrderController {
     public OrderEntity getOrder(@PathVariable Long orderId) {
         return orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
+    }
+
+    @GetMapping("/reservations")
+    public List<StockReservation> getReservations() {
+        return stockReservationRepository.findAll();
+    }
+
+    @GetMapping("/payments")
+    public List<PaymentRecord> getPayments() {
+        return paymentRecordRepository.findAll();
+    }
+
+    @GetMapping("/outbox")
+    public List<OutboxEvent> getOutboxEvents() {
+        return outboxEventRepository.findAll();
     }
 }

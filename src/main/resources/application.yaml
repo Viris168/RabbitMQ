@@ -19,17 +19,49 @@ spring:
     port: 5672
     username: guest
     password: guest
+    listener:
+      simple:
+        default-requeue-rejected: false
+        retry:
+          enabled: true
+          max-retries: 3
+          initial-interval: 500ms
+          multiplier: 2.0
 
 rabbitmq:
   exchange:
-    name: order_exchange
+    order: order_exchange
+    inventory: inventory_exchange
+    payment: payment_exchange
   queue:
     string: q1
     inventory: inventory_queue
+    inventory-dlq: inventory_dlq
     order-status: order_status_queue
+    order-status-dlq: order_status_dlq
+    payment: payment_queue
+    payment-dlq: payment_dlq
+    inventory-commit: inventory_commit_queue
+    inventory-commit-dlq: inventory_commit_dlq
     point: point_queue
+    point-dlq: point_dlq
   routing:
     string: routingKey1
-    order-paid: order.paid
+    order-created: order.created
+    payment-requested: payment.requested
+    order-confirmed: order.confirmed
     stock-reserved: stock.reserved
     stock-failed: stock.failed
+    stock-released: stock.released
+    stock-expired: stock.expired
+    stock-wildcard: "stock.*"
+    payment-succeeded: payment.succeeded
+    payment-failed: payment.failed
+    payment-wildcard: "payment.*"
+
+app:
+  reservation:
+    expiry-minutes: 15
+    expiry-check-ms: 10000
+  outbox:
+    poll-interval-ms: 200

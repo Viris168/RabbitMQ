@@ -1,10 +1,13 @@
 package com.rabbit.demo_rabbit.Consumer;
 
-import com.rabbit.demo_rabbit.dto.StockResultEvent;
+import com.rabbit.demo_rabbit.dto.OrderConfirmedEvent;
 import com.rabbit.demo_rabbit.entity.Point;
+import com.rabbit.demo_rabbit.entity.PointTransaction;
 import com.rabbit.demo_rabbit.entity.UserEntity;
 import com.rabbit.demo_rabbit.repository.PointRepository;
+import com.rabbit.demo_rabbit.repository.PointTransactionRepository;
 import com.rabbit.demo_rabbit.repository.UserRepository;
+import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
@@ -17,19 +20,30 @@ public class PointConsumer {
     private static final Logger LOGGER = LoggerFactory.getLogger(PointConsumer.class);
 
     private final PointRepository pointRepository;
+    private final PointTransactionRepository pointTransactionRepository;
     private final UserRepository userRepository;
 
-    public PointConsumer(PointRepository pointRepository, UserRepository userRepository) {
+    public PointConsumer(
+            PointRepository pointRepository,
+            PointTransactionRepository pointTransactionRepository,
+            UserRepository userRepository) {
         this.pointRepository = pointRepository;
+        this.pointTransactionRepository = pointTransactionRepository;
         this.userRepository = userRepository;
     }
 
     @Transactional
     @RabbitListener(queues = {"${rabbitmq.queue.point}"})
-    public void handleStockReserved(StockResultEvent event) {
-        LOGGER.info("PointConsumer received StockResultEvent -> {}", event);
+    public void handleOrderConfirmed(OrderConfirmedEvent event) {
+        LOGGER.info("PointConsumer received OrderConfirmedEvent -> {}", event);
 
-        if (!event.isReserved() || event.getPointsToAward() == null || event.getPointsToAward() <= 0) {
+        if (pointTransactionRepository.existsByOrderId(event.getOrderId())) {
+            LOGGER.info("Skipping duplicate OrderConfirmedEvent for orderId={}", event.getOrderId());
+            return;
+        }
+
+        int pointsToAward = event.getPointsToAward() == null ? 0 : event.getPointsToAward();
+        if (pointsToAward <= 0) {
             return;
         }
 
@@ -49,9 +63,16 @@ public class PointConsumer {
             return;
         }
 
-        point.setPoint(point.getPoint() + event.getPointsToAward());
+        PointTransaction tx = new PointTransaction();
+        tx.setOrderId(event.getOrderId());
+        tx.setUserId(event.getUserId());
+        tx.setPoints(pointsToAward);
+        tx.setCreatedAt(Instant.now());
+        pointTransactionRepository.save(tx);
+
+        point.setPoint(point.getPoint() + pointsToAward);
         Point savedPoint = pointRepository.save(point);
-        LOGGER.info("Awarded {} points to userId={}, total={}",
-                event.getPointsToAward(), event.getUserId(), savedPoint.getPoint());
+        LOGGER.info("Awarded {} points for orderId={} to userId={}, total={}",
+                pointsToAward, event.getOrderId(), event.getUserId(), savedPoint.getPoint());
     }
 }

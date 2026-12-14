@@ -11,7 +11,7 @@ public class RabbitMQProducer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RabbitMQProducer.class);
 
-    @Value("${rabbitmq.exchange.name}")
+    @Value("${rabbitmq.exchange.order}")
     private String exchange;
 
     @Value("${rabbitmq.routing.string}")

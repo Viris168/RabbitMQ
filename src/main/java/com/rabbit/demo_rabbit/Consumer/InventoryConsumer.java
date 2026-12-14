@@ -1,7 +1,7 @@
 package com.rabbit.demo_rabbit.Consumer;
 
-import com.rabbit.demo_rabbit.dto.OrderPaidEvent;
-import com.rabbit.demo_rabbit.dto.StockResultEvent;
+import com.rabbit.demo_rabbit.dto.OrderCreatedEvent;
+import com.rabbit.demo_rabbit.dto.StockEvent;
 import com.rabbit.demo_rabbit.publisher.OrderEventProducer;
 import com.rabbit.demo_rabbit.service.InventoryService;
 import org.slf4j.Logger;
@@ -23,9 +23,9 @@ public class InventoryConsumer {
     }
 
     @RabbitListener(queues = {"${rabbitmq.queue.inventory}"})
-    public void handleOrderPaid(OrderPaidEvent event) {
-        LOGGER.info("InventoryConsumer received OrderPaidEvent -> {}", event);
-        StockResultEvent result = inventoryService.reserveStock(event);
-        orderEventProducer.sendStockResult(result);
+    public void handleOrderCreated(OrderCreatedEvent event) {
+        LOGGER.info("InventoryConsumer received OrderCreatedEvent -> {}", event);
+        StockEvent result = inventoryService.reserveStock(event);
+        orderEventProducer.sendStockEvent(result);
     }
 }

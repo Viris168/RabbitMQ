@@ -1,15 +1,20 @@
 package com.rabbit.demo_rabbit.service;
 
 import com.rabbit.demo_rabbit.dto.CreateOrderRequest;
-import com.rabbit.demo_rabbit.dto.OrderPaidEvent;
+import com.rabbit.demo_rabbit.dto.OrderCreatedEvent;
+import com.rabbit.demo_rabbit.dto.PaymentRequestedEvent;
 import com.rabbit.demo_rabbit.entity.OrderEntity;
 import com.rabbit.demo_rabbit.entity.OrderStatus;
 import com.rabbit.demo_rabbit.entity.Product;
+import com.rabbit.demo_rabbit.entity.StockReservation;
 import com.rabbit.demo_rabbit.entity.UserEntity;
 import com.rabbit.demo_rabbit.repository.OrderRepository;
 import com.rabbit.demo_rabbit.repository.ProductRepository;
+import com.rabbit.demo_rabbit.repository.StockReservationRepository;
 import com.rabbit.demo_rabbit.repository.UserRepository;
 import java.math.BigDecimal;
+import java.time.Instant;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,19 +23,32 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class OrderService {
 
-    private static final int DEFAULT_ORDER_POINTS = 10;
+    @Value("${rabbitmq.exchange.order}")
+    private String orderExchange;
+
+    @Value("${rabbitmq.routing.order-created}")
+    private String orderCreatedRoutingKey;
+
+    @Value("${rabbitmq.routing.payment-requested}")
+    private String paymentRequestedRoutingKey;
 
     private final OrderRepository orderRepository;
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
+    private final StockReservationRepository stockReservationRepository;
+    private final OutboxService outboxService;
 
     public OrderService(
             OrderRepository orderRepository,
             UserRepository userRepository,
-            ProductRepository productRepository) {
+            ProductRepository productRepository,
+            StockReservationRepository stockReservationRepository,
+            OutboxService outboxService) {
         this.orderRepository = orderRepository;
         this.userRepository = userRepository;
         this.productRepository = productRepository;
+        this.stockReservationRepository = stockReservationRepository;
+        this.outboxService = outboxService;
     }
 
     @Transactional
@@ -50,30 +68,50 @@ public class OrderService {
         order.setQuantity(request.getQuantity());
         order.setTotalAmount(product.getPrice().multiply(BigDecimal.valueOf(request.getQuantity())));
         order.setStatus(OrderStatus.PENDING);
+        order.setCreatedAt(Instant.now());
 
-        return orderRepository.save(order);
+        OrderEntity savedOrder = orderRepository.save(order);
+
+        outboxService.enqueue(
+                orderExchange,
+                orderCreatedRoutingKey,
+                new OrderCreatedEvent(
+                        savedOrder.getId(),
+                        user.getId(),
+                        product.getId(),
+                        savedOrder.getQuantity()));
+
+        return savedOrder;
     }
 
     @Transactional
-    public OrderPaidEvent markPaymentProcessing(Long orderId) {
+    public OrderEntity requestPayment(Long orderId, boolean simulateFailure) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Order not found"));
 
-        if (order.getStatus() != OrderStatus.PENDING) {
+        if (order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
             throw new ResponseStatusException(
                     HttpStatus.CONFLICT,
-                    "Order is already in status: " + order.getStatus());
+                    "Payment only allowed while AWAITING_PAYMENT; current status: " + order.getStatus());
+        }
+
+        StockReservation reservation = stockReservationRepository.findByOrderId(orderId).orElse(null);
+        if (reservation != null && reservation.getExpiresAt().isBefore(Instant.now())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Stock reservation has expired");
         }
 
         order.setStatus(OrderStatus.PAYMENT_PROCESSING);
-        orderRepository.save(order);
+        OrderEntity savedOrder = orderRepository.save(order);
 
-        return new OrderPaidEvent(
-                order.getId(),
-                order.getUser().getId(),
-                order.getProduct().getId(),
-                order.getQuantity(),
-                DEFAULT_ORDER_POINTS
-        );
+        outboxService.enqueue(
+                orderExchange,
+                paymentRequestedRoutingKey,
+                new PaymentRequestedEvent(
+                        savedOrder.getId(),
+                        savedOrder.getUser().getId(),
+                        savedOrder.getTotalAmount(),
+                        simulateFailure));
+
+        return savedOrder;
     }
 }

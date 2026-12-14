@@ -7,10 +7,8 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class OrderPaidEvent {
+public class OrderConfirmedEvent {
     private Long orderId;
     private Long userId;
-    private Long productId;
-    private Integer quantity;
     private Integer pointsToAward;
 }

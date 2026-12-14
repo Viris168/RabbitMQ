@@ -4,6 +4,7 @@ import org.springframework.amqp.core.AmqpTemplate;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
@@ -16,8 +17,14 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class RabbitMQConfig {
 
-    @Value("${rabbitmq.exchange.name}")
-    private String exchangeName;
+    @Value("${rabbitmq.exchange.order}")
+    private String orderExchangeName;
+
+    @Value("${rabbitmq.exchange.inventory}")
+    private String inventoryExchangeName;
+
+    @Value("${rabbitmq.exchange.payment}")
+    private String paymentExchangeName;
 
     @Value("${rabbitmq.queue.string}")
     private String stringQueueName;
@@ -28,24 +35,64 @@ public class RabbitMQConfig {
     @Value("${rabbitmq.queue.inventory}")
     private String inventoryQueueName;
 
+    @Value("${rabbitmq.queue.inventory-dlq}")
+    private String inventoryDlqName;
+
     @Value("${rabbitmq.queue.order-status}")
     private String orderStatusQueueName;
+
+    @Value("${rabbitmq.queue.order-status-dlq}")
+    private String orderStatusDlqName;
+
+    @Value("${rabbitmq.queue.payment}")
+    private String paymentQueueName;
+
+    @Value("${rabbitmq.queue.payment-dlq}")
+    private String paymentDlqName;
+
+    @Value("${rabbitmq.queue.inventory-commit}")
+    private String inventoryCommitQueueName;
+
+    @Value("${rabbitmq.queue.inventory-commit-dlq}")
+    private String inventoryCommitDlqName;
 
     @Value("${rabbitmq.queue.point}")
     private String pointQueueName;
 
-    @Value("${rabbitmq.routing.order-paid}")
-    private String orderPaidRoutingKey;
+    @Value("${rabbitmq.queue.point-dlq}")
+    private String pointDlqName;
 
-    @Value("${rabbitmq.routing.stock-reserved}")
-    private String stockReservedRoutingKey;
+    @Value("${rabbitmq.routing.order-created}")
+    private String orderCreatedRoutingKey;
 
-    @Value("${rabbitmq.routing.stock-failed}")
-    private String stockFailedRoutingKey;
+    @Value("${rabbitmq.routing.payment-requested}")
+    private String paymentRequestedRoutingKey;
+
+    @Value("${rabbitmq.routing.order-confirmed}")
+    private String orderConfirmedRoutingKey;
+
+    @Value("${rabbitmq.routing.stock-wildcard}")
+    private String stockWildcardRoutingKey;
+
+    @Value("${rabbitmq.routing.stock-expired}")
+    private String stockExpiredRoutingKey;
+
+    @Value("${rabbitmq.routing.payment-wildcard}")
+    private String paymentWildcardRoutingKey;
 
     @Bean
-    public TopicExchange exchange() {
-        return new TopicExchange(exchangeName);
+    public TopicExchange orderExchange() {
+        return new TopicExchange(orderExchangeName);
+    }
+
+    @Bean
+    public TopicExchange inventoryExchange() {
+        return new TopicExchange(inventoryExchangeName);
+    }
+
+    @Bean
+    public TopicExchange paymentExchange() {
+        return new TopicExchange(paymentExchangeName);
     }
 
     @Bean
@@ -55,57 +102,120 @@ public class RabbitMQConfig {
 
     @Bean
     public Queue inventoryQueue() {
-        return new Queue(inventoryQueueName);
+        return queueWithDlq(inventoryQueueName, inventoryDlqName);
+    }
+
+    @Bean
+    public Queue inventoryDlq() {
+        return QueueBuilder.durable(inventoryDlqName).build();
     }
 
     @Bean
     public Queue orderStatusQueue() {
-        return new Queue(orderStatusQueueName);
+        return queueWithDlq(orderStatusQueueName, orderStatusDlqName);
+    }
+
+    @Bean
+    public Queue orderStatusDlq() {
+        return QueueBuilder.durable(orderStatusDlqName).build();
+    }
+
+    @Bean
+    public Queue paymentQueue() {
+        return queueWithDlq(paymentQueueName, paymentDlqName);
+    }
+
+    @Bean
+    public Queue paymentDlq() {
+        return QueueBuilder.durable(paymentDlqName).build();
+    }
+
+    @Bean
+    public Queue inventoryCommitQueue() {
+        return queueWithDlq(inventoryCommitQueueName, inventoryCommitDlqName);
+    }
+
+    @Bean
+    public Queue inventoryCommitDlq() {
+        return QueueBuilder.durable(inventoryCommitDlqName).build();
     }
 
     @Bean
     public Queue pointQueue() {
-        return new Queue(pointQueueName);
+        return queueWithDlq(pointQueueName, pointDlqName);
+    }
+
+    @Bean
+    public Queue pointDlq() {
+        return QueueBuilder.durable(pointDlqName).build();
+    }
+
+    private Queue queueWithDlq(String queueName, String dlqName) {
+        return QueueBuilder.durable(queueName)
+                .withArgument("x-dead-letter-exchange", "")
+                .withArgument("x-dead-letter-routing-key", dlqName)
+                .build();
     }
 
     @Bean
     public Binding stringBinding() {
         return BindingBuilder.bind(stringQueue())
-                .to(exchange())
+                .to(orderExchange())
                 .with(stringRoutingKey);
     }
 
     @Bean
     public Binding inventoryBinding() {
         return BindingBuilder.bind(inventoryQueue())
-                .to(exchange())
-                .with(orderPaidRoutingKey);
+                .to(orderExchange())
+                .with(orderCreatedRoutingKey);
     }
 
     @Bean
-    public Binding orderStatusReservedBinding() {
-        return BindingBuilder.bind(orderStatusQueue())
-                .to(exchange())
-                .with(stockReservedRoutingKey);
-    }
-
-    @Bean
-    public Binding orderStatusFailedBinding() {
-        return BindingBuilder.bind(orderStatusQueue())
-                .to(exchange())
-                .with(stockFailedRoutingKey);
+    public Binding paymentBinding() {
+        return BindingBuilder.bind(paymentQueue())
+                .to(orderExchange())
+                .with(paymentRequestedRoutingKey);
     }
 
     @Bean
     public Binding pointBinding() {
         return BindingBuilder.bind(pointQueue())
-                .to(exchange())
-                .with(stockReservedRoutingKey);
+                .to(orderExchange())
+                .with(orderConfirmedRoutingKey);
+    }
+
+    @Bean
+    public Binding orderStatusStockBinding() {
+        return BindingBuilder.bind(orderStatusQueue())
+                .to(inventoryExchange())
+                .with(stockWildcardRoutingKey);
+    }
+
+    @Bean
+    public Binding orderStatusPaymentBinding() {
+        return BindingBuilder.bind(orderStatusQueue())
+                .to(paymentExchange())
+                .with(paymentWildcardRoutingKey);
+    }
+
+    @Bean
+    public Binding inventoryCommitPaymentBinding() {
+        return BindingBuilder.bind(inventoryCommitQueue())
+                .to(paymentExchange())
+                .with(paymentWildcardRoutingKey);
+    }
+
+    @Bean
+    public Binding inventoryCommitExpiredBinding() {
+        return BindingBuilder.bind(inventoryCommitQueue())
+                .to(inventoryExchange())
+                .with(stockExpiredRoutingKey);
     }
 
     @Bean
     public MessageConverter converter() {
-        return new JacksonJsonMessageConverter();
+        return new JacksonJsonMessageConverter("com.rabbit.demo_rabbit.dto");
     }
 
     @Bean
