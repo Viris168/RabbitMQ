@@ -21,15 +21,15 @@ spring:
     password: guest
 
 rabbitmq:
-  queue:
-    name: q1
-    json:
-      name: q2
   exchange:
-    name: ex1
-    json:
-      name: ex2
+    name: order_exchange
+  queue:
+    string: q1
+    inventory: inventory_queue
+    order-status: order_status_queue
+    point: point_queue
   routing:
-    name: routingKey1
-    json:
-      name: routingKey2
+    string: routingKey1
+    order-paid: order.paid
+    stock-reserved: stock.reserved
+    stock-failed: stock.failed

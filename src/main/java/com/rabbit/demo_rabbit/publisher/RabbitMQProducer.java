@@ -14,7 +14,7 @@ public class RabbitMQProducer {
     @Value("${rabbitmq.exchange.name}")
     private String exchange;
 
-    @Value("${rabbitmq.routing.name}")
+    @Value("${rabbitmq.routing.string}")
     private String routingKey;
 
     private RabbitTemplate rabbitTemplate;

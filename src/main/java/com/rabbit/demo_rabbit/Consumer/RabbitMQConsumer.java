@@ -10,7 +10,7 @@ public class RabbitMQConsumer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(RabbitMQConsumer.class);
 
-    @RabbitListener(queues = {"${rabbitmq.queue.name}"})
+    @RabbitListener(queues = {"${rabbitmq.queue.string}"})
     public void consume(String message) {
         LOGGER.info("Received Message -> {}", message);
     }

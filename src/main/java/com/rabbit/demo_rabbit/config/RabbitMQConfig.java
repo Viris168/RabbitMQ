@@ -15,70 +15,103 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class RabbitMQConfig {
-    
-    @Value("${rabbitmq.queue.name}")
-    private  String queue;
 
     @Value("${rabbitmq.exchange.name}")
-    private  String exchange;
+    private String exchangeName;
 
-    @Value("${rabbitmq.routing.name}")
-    private  String routingkey;
+    @Value("${rabbitmq.queue.string}")
+    private String stringQueueName;
+
+    @Value("${rabbitmq.routing.string}")
+    private String stringRoutingKey;
+
+    @Value("${rabbitmq.queue.inventory}")
+    private String inventoryQueueName;
+
+    @Value("${rabbitmq.queue.order-status}")
+    private String orderStatusQueueName;
+
+    @Value("${rabbitmq.queue.point}")
+    private String pointQueueName;
+
+    @Value("${rabbitmq.routing.order-paid}")
+    private String orderPaidRoutingKey;
+
+    @Value("${rabbitmq.routing.stock-reserved}")
+    private String stockReservedRoutingKey;
+
+    @Value("${rabbitmq.routing.stock-failed}")
+    private String stockFailedRoutingKey;
 
     @Bean
-    public Queue queue(){
-        return  new Queue(queue);
+    public TopicExchange exchange() {
+        return new TopicExchange(exchangeName);
     }
 
     @Bean
-    public TopicExchange exchange(){
-        return  new TopicExchange(exchange);
+    public Queue stringQueue() {
+        return new Queue(stringQueueName);
     }
 
     @Bean
-    public  Binding binding(){
-        return  BindingBuilder.bind(queue())
-                            .to(exchange())
-                            .with(routingkey);
-    }
-
-    @Value("${rabbitmq.queue.json.name}")
-    private  String queue2;
-
-    @Value("${rabbitmq.exchange.json.name}")
-    private  String exchange2;
-
-    @Value("${rabbitmq.routing.json.name}")
-    private  String routingkey2;
-
-    @Bean
-    public Queue queue2(){
-        return  new Queue(queue2);
+    public Queue inventoryQueue() {
+        return new Queue(inventoryQueueName);
     }
 
     @Bean
-    public TopicExchange exchange2(){
-        return  new TopicExchange(exchange2);
+    public Queue orderStatusQueue() {
+        return new Queue(orderStatusQueueName);
     }
 
     @Bean
-    public  Binding binding2(){
-        return  BindingBuilder.bind(queue2())
-                            .to(exchange2())
-                            .with(routingkey2);
+    public Queue pointQueue() {
+        return new Queue(pointQueueName);
     }
 
     @Bean
-    public MessageConverter converter(){
+    public Binding stringBinding() {
+        return BindingBuilder.bind(stringQueue())
+                .to(exchange())
+                .with(stringRoutingKey);
+    }
+
+    @Bean
+    public Binding inventoryBinding() {
+        return BindingBuilder.bind(inventoryQueue())
+                .to(exchange())
+                .with(orderPaidRoutingKey);
+    }
+
+    @Bean
+    public Binding orderStatusReservedBinding() {
+        return BindingBuilder.bind(orderStatusQueue())
+                .to(exchange())
+                .with(stockReservedRoutingKey);
+    }
+
+    @Bean
+    public Binding orderStatusFailedBinding() {
+        return BindingBuilder.bind(orderStatusQueue())
+                .to(exchange())
+                .with(stockFailedRoutingKey);
+    }
+
+    @Bean
+    public Binding pointBinding() {
+        return BindingBuilder.bind(pointQueue())
+                .to(exchange())
+                .with(stockReservedRoutingKey);
+    }
+
+    @Bean
+    public MessageConverter converter() {
         return new JacksonJsonMessageConverter();
     }
 
     @Bean
-    public AmqpTemplate amqpTemplate(ConnectionFactory connectionFactory){
+    public AmqpTemplate amqpTemplate(ConnectionFactory connectionFactory) {
         RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
         rabbitTemplate.setMessageConverter(converter());
-        return  rabbitTemplate;
+        return rabbitTemplate;
     }
-
-
 }
