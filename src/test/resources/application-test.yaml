@@ -14,3 +14,5 @@ app:
     expiry-check-ms: 10000
   outbox:
     poll-interval-ms: 200
+  dlq:
+    monitor-interval-ms: 60000

@@ -7,7 +7,6 @@ import java.time.Instant;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
@@ -18,12 +17,14 @@ public class OutboxRelay {
     private static final Logger LOGGER = LoggerFactory.getLogger(OutboxRelay.class);
 
     private final OutboxEventRepository outboxEventRepository;
-    private final RabbitTemplate rabbitTemplate;
+    private final ReliableRabbitPublisher reliableRabbitPublisher;
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
-    public OutboxRelay(OutboxEventRepository outboxEventRepository, RabbitTemplate rabbitTemplate) {
+    public OutboxRelay(
+            OutboxEventRepository outboxEventRepository,
+            ReliableRabbitPublisher reliableRabbitPublisher) {
         this.outboxEventRepository = outboxEventRepository;
-        this.rabbitTemplate = rabbitTemplate;
+        this.reliableRabbitPublisher = reliableRabbitPublisher;
     }
 
     @Scheduled(fixedDelayString = "${app.outbox.poll-interval-ms:200}")
@@ -33,7 +34,8 @@ public class OutboxRelay {
             try {
                 Class<?> eventClass = Class.forName(event.getEventType());
                 Object payload = jsonMapper.readValue(event.getPayload(), eventClass);
-                rabbitTemplate.convertAndSend(event.getExchangeName(), event.getRoutingKey(), payload);
+                reliableRabbitPublisher.convertAndSendAndConfirm(
+                        event.getExchangeName(), event.getRoutingKey(), payload);
                 event.setStatus(OutboxStatus.PUBLISHED);
                 event.setPublishedAt(Instant.now());
                 outboxEventRepository.save(event);

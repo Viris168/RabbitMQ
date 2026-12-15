@@ -2,7 +2,6 @@ package com.rabbit.demo_rabbit.publisher;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
@@ -17,16 +16,14 @@ public class RabbitMQProducer {
     @Value("${rabbitmq.routing.string}")
     private String routingKey;
 
-    private RabbitTemplate rabbitTemplate;
+    private final ReliableRabbitPublisher reliableRabbitPublisher;
 
-    public RabbitMQProducer(RabbitTemplate rabbitTemplate) {
-        this.rabbitTemplate = rabbitTemplate;
+    public RabbitMQProducer(ReliableRabbitPublisher reliableRabbitPublisher) {
+        this.reliableRabbitPublisher = reliableRabbitPublisher;
     }
 
-    public  void sendMessage(String message){
-        LOGGER.info(String.format("Message sent -> %s", message));
-        rabbitTemplate.convertAndSend(exchange, routingKey, message);
+    public void sendMessage(String message) {
+        LOGGER.info("Message sent -> {}", message);
+        reliableRabbitPublisher.convertAndSendAndConfirm(exchange, routingKey, message);
     }
-
-    
 }

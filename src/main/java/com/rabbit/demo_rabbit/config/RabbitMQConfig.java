@@ -1,21 +1,30 @@
 package com.rabbit.demo_rabbit.config;
 
-import org.springframework.amqp.core.AmqpTemplate;
+import com.rabbit.demo_rabbit.service.DlqAlertService;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.amqp.AmqpRejectAndDontRequeueException;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.amqp.rabbit.connection.ConnectionFactory;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.retry.MessageRecoverer;
+import org.springframework.amqp.rabbit.retry.RejectAndDontRequeueRecoverer;
 import org.springframework.amqp.support.converter.JacksonJsonMessageConverter;
+import org.springframework.amqp.support.converter.MessageConversionException;
 import org.springframework.amqp.support.converter.MessageConverter;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitTemplateCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class RabbitMQConfig {
+
+    private static final Logger LOGGER = LoggerFactory.getLogger(RabbitMQConfig.class);
 
     @Value("${rabbitmq.exchange.order}")
     private String orderExchangeName;
@@ -219,9 +228,34 @@ public class RabbitMQConfig {
     }
 
     @Bean
-    public AmqpTemplate amqpTemplate(ConnectionFactory connectionFactory) {
-        RabbitTemplate rabbitTemplate = new RabbitTemplate(connectionFactory);
-        rabbitTemplate.setMessageConverter(converter());
-        return rabbitTemplate;
+    public RabbitTemplateCustomizer rabbitTemplateCustomizer() {
+        return rabbitTemplate -> {
+            rabbitTemplate.setConfirmCallback((correlationData, ack, cause) -> {
+                if (!ack) {
+                    LOGGER.error("Broker NACKed message correlationId={}, cause={}",
+                            correlationData != null ? correlationData.getId() : null, cause);
+                }
+            });
+            rabbitTemplate.setReturnsCallback(returned -> LOGGER.error(
+                    "Unroutable message returned: exchange={}, routingKey={}, replyCode={}, replyText={}",
+                    returned.getExchange(), returned.getRoutingKey(),
+                    returned.getReplyCode(), returned.getReplyText()));
+        };
+    }
+
+    @Bean
+    public RabbitListenerRetrySettingsCustomizer rabbitListenerRetrySettingsCustomizer() {
+        return settings -> settings.setExceptionExcludes(List.of(
+                MessageConversionException.class,
+                AmqpRejectAndDontRequeueException.class));
+    }
+
+    @Bean
+    public MessageRecoverer dlqAlertingMessageRecoverer(DlqAlertService dlqAlertService) {
+        RejectAndDontRequeueRecoverer delegate = new RejectAndDontRequeueRecoverer();
+        return (message, cause) -> {
+            dlqAlertService.recordFailureAlert(message, cause);
+            delegate.recover(message, cause);
+        };
     }
 }

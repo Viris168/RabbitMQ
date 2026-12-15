@@ -19,14 +19,21 @@ spring:
     port: 5672
     username: guest
     password: guest
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
     listener:
       simple:
+        acknowledge-mode: auto
         default-requeue-rejected: false
+        prefetch: 10
         retry:
           enabled: true
           max-retries: 3
-          initial-interval: 500ms
+          initial-interval: 1000ms
           multiplier: 2.0
+          max-interval: 10000ms
 
 rabbitmq:
   exchange:
@@ -65,3 +72,7 @@ app:
     expiry-check-ms: 10000
   outbox:
     poll-interval-ms: 200
+  dlq:
+    monitor-interval-ms: 5000
+  debug:
+    inventory-delay-ms: 0

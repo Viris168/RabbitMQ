@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.converter.MessageConversionException;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +19,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class InventoryConsumer {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(InventoryConsumer.class);
+
+    @Value("${app.debug.inventory-delay-ms:0}")
+    private long simulatedDelayMs;
 
     private final InventoryService inventoryService;
     private final OrderEventProducer orderEventProducer;
@@ -52,6 +56,14 @@ public class InventoryConsumer {
             return;
         }
         LOGGER.info("InventoryConsumer received OrderCreatedEvent -> {}", event);
+        if (simulatedDelayMs > 0) {
+            try {
+                Thread.sleep(simulatedDelayMs);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("Interrupted during simulated inventory consumer delay", ex);
+            }
+        }
         StockEvent result = inventoryService.reserveStock(event);
         orderEventProducer.sendStockEvent(result);
     }
